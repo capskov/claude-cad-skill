@@ -54,6 +54,9 @@ foreach ($r in $roots) {
     $exes += Get-ChildItem -Path (Join-Path $r "*\accoreconsole.exe") -ErrorAction SilentlyContinue
 }
 $exes = @($exes | Sort-Object FullName -Unique)
+# DWG TrueView ships an accoreconsole.exe that is only a viewer (no SECURELOAD, no LISP, no save): skip it
+foreach ($e in @($exes | Where-Object { $_.FullName -match "TrueView" })) { Warn "ignored (DWG TrueView is a viewer, it can't run scripts): $($e.FullName)" }
+$exes = @($exes | Where-Object { $_.FullName -notmatch "TrueView" })
 # only accept AutoCAD's own console: the file must carry a valid Autodesk code signature
 $signed = @()
 foreach ($e in $exes) {

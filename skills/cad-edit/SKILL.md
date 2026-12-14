@@ -16,6 +16,11 @@ afterwards is the edited drawing.
 |---|---|
 | **Full AutoCAD 2024+** (default) | Everything below, plus `--dyn`: NETLOAD `dynblock.dll` → dynamic-block states/parameters, table API, xref paths |
 | AutoCAD LT 2024+ | Plain AutoLISP (entget / entmod / entmake / command). No .NET, so no dynamic-block parameters and no table API — use the DXF route for tables |
+| Full AutoCAD 2022–2023 | Reported working for plain LISP (`info`, `survey`); `--dyn` needs dynblock.dll rebuilt for that release |
+| DWG TrueView | Never used: its accoreconsole is a viewer (rejects SECURELOAD, can't save); core.py and install.ps1 skip it |
+
+Non-English drawings: accoreconsole writes UTF-16 to its console and AutoLISP writes files in the Windows ANSI
+codepage; core.py decodes both, so Chinese/Japanese/accented layer, layout and block names come back intact.
 
 Don't drive a live AutoCAD through COM / an MCP: if AutoCAD isn't open it spawns an empty window that sits
 busy; if it is open, COM is rejected the moment the user is inside a command.

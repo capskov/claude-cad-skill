@@ -37,19 +37,24 @@ def load_config():
         print(f"WARN: could not read {CONFIG}: {e}")
         return {}
 
+def is_viewer(p):
+    """DWG TrueView ships an accoreconsole.exe too, but it is a viewer: it rejects SECURELOAD, never loads
+    lib.lsp and cannot save, so every job would fail silently. Never pick it."""
+    return "TRUEVIEW" in p.upper().replace(" ", "")
+
 def find_exe():
     cfg = load_config()
-    cands = [p for p in cfg.get("accoreconsole", []) if os.path.exists(p)]
-    # An explicit cadcore.json entry wins outright. Otherwise the sort below ranks by year, and
-    # "DWG TrueView 2024" beats "AutoCAD 2022" on a machine that has both — but TrueView's console
-    # is a viewer: it rejects SECURELOAD and cannot save a DWG, so every edit silently fails.
-    if cands:
-        return os.path.abspath(cands[0])
-    for root in (r"C:\Program Files\Autodesk", r"C:\Program Files (x86)\Autodesk"):
-        cands += glob.glob(os.path.join(root, "*", "accoreconsole.exe"))
+    # cadcore.json entries (written by install.ps1, or by hand) are used whenever one exists; the
+    # Program Files scan is only the fallback. Within either group the ranking below applies, so
+    # -PreferLT / --lt still work when the installer listed both full AutoCAD and LT.
+    cands = [p for p in cfg.get("accoreconsole", []) if os.path.exists(p) and not is_viewer(p)]
+    if not cands:
+        for root in (r"C:\Program Files\Autodesk", r"C:\Program Files (x86)\Autodesk"):
+            cands += [p for p in glob.glob(os.path.join(root, "*", "accoreconsole.exe")) if not is_viewer(p)]
     cands = list({os.path.normcase(os.path.abspath(c)): os.path.abspath(c) for c in cands}.values())
     if not cands:
-        sys.exit("accoreconsole.exe not found. Re-run install.ps1 (with -AutoCAD \"<AutoCAD folder>\" if AutoCAD is outside Program Files). Needs AutoCAD / AutoCAD LT 2024+.")
+        sys.exit("accoreconsole.exe not found (DWG TrueView's is ignored: it cannot run scripts). Re-run install.ps1 "
+                 "(with -AutoCAD \"<AutoCAD folder>\" if AutoCAD is outside Program Files). Needs full AutoCAD or AutoCAD LT 2024+.")
     # prefer full AutoCAD (its console can NETLOAD .NET plugins such as dynblock.dll), newest year first;
     # --lt, or install.ps1 -PreferLT ("prefer_lt" in cadcore.json), flips that (e.g. to keep a full-version trial license untouched)
     lt = PREFER_LT or bool(cfg.get("prefer_lt"))
@@ -84,7 +89,9 @@ def run_core(dwg, scr_text, readonly=False, timeout=600, tag="job"):
     check_path(dwg, "DWG")
     os.makedirs(WORK, exist_ok=True)
     scr = os.path.join(WORK, f"{tag}_{int(time.time())}.scr")
-    with open(scr, "w", encoding="utf-8", newline="") as f:
+    # utf-8-sig: without the BOM accoreconsole reads the script in the ANSI codepage and non-ASCII names
+    # (Chinese layer names, accented text) arrive garbled -> "Invalid layer name"
+    with open(scr, "w", encoding="utf-8-sig", newline="") as f:
         f.write(scr_text)
     args = [exe, "/i", win(dwg), "/s", win(scr), "/l", "en-US"]
     if readonly:
@@ -102,7 +109,7 @@ def run_core(dwg, scr_text, readonly=False, timeout=600, tag="job"):
         sweep_side_files(cwd, plog0)
         sys.exit(f"accoreconsole timed out after {timeout}s (killed). Check the script for a prompt that waits for input.")
     sweep_side_files(cwd, plog0)
-    out = decode_console(so + se)
+    out = decode_console(so) + decode_console(se)   # decode separately: each stream is its own UTF-16 run
     return out, time.time() - t0, scr
 
 def decode_console(b):
@@ -120,12 +127,17 @@ def read_lisp_file(path):
     """Files written by AutoLISP (the survey output) use the Windows ANSI codepage, not UTF-8.
     Reading them as UTF-8 mangles every non-ASCII name."""
     b = open(path, "rb").read()
+    txt = None
     for enc in ("utf-8", locale.getpreferredencoding(False), "latin-1"):
         try:
-            return b.decode(enc)
+            txt = b.decode(enc)
+            break
         except (UnicodeDecodeError, LookupError):
             continue
-    return b.decode("utf-8", "replace")
+    if txt is None:
+        txt = b.decode("utf-8", "replace")
+    # characters the ANSI codepage can't hold (Chinese on an English Windows) are written as \U+XXXX
+    return re.sub(r"\\U\+([0-9A-Fa-f]{4})", lambda m: chr(int(m.group(1), 16)), txt)
 
 def sweep_side_files(cwd, plog0):
     """accoreconsole drops ErrorReports/ (crash dumps) and appends to plot.log in the drawing's folder.
@@ -293,7 +305,20 @@ def cmd_dxf(a):
     print(("OK  " if os.path.exists(outp) else "MISSING ") + outp); print(f"[{dt:.1f}s]")
     sys.exit(1 if bad or not os.path.exists(outp) else 0)
 
+def fix_stdio():
+    """Layer / layout / block names can be any language. A console or pipe in a legacy codepage (cp950, cp936,
+    cp1252 …) raises UnicodeEncodeError on the first name it can't encode. Piped output (an agent reading it)
+    becomes UTF-8; an interactive console keeps its codepage but replaces what it can't show."""
+    for s in (sys.stdout, sys.stderr):
+        try:
+            if (s.encoding or "").lower().replace("-", "") in ("utf8", "utf8sig"):
+                continue
+            s.reconfigure(encoding="utf-8", errors="replace") if not s.isatty() else s.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
 def main():
+    fix_stdio()
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="sub", required=True)
     sub.add_parser("exe").set_defaults(fn=cmd_exe)

@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.8 — 2026-12-14
+
+Non-English Windows and drawings (thanks to vickytsai1106 for PR #1, tested on zh-TW Windows 11):
+
+- Console output is decoded as UTF-16 (what accoreconsole writes on every locale), so Chinese / Japanese /
+  accented layer, layout and block names no longer come back garbled in `info`, `survey` and `run` (PR #1).
+- Survey files written by AutoLISP are read in the ANSI codepage (PR #1); characters that codepage can't hold,
+  which AutoLISP writes as `\U+XXXX`, are turned back into text.
+- Scripts are written as UTF-8 **with BOM**: without it accoreconsole read them in the ANSI codepage, so a script
+  that created a layer or text with a Chinese name failed with "Invalid layer name".
+- Printing names the console codepage can't show no longer raises `UnicodeEncodeError` (no need for
+  `PYTHONIOENCODING`).
+- Engine choice: entries in `cadcore.json` are used whenever one exists (PR #1), still ranked full-before-LT so
+  `-PreferLT` keeps working; DWG TrueView's accoreconsole (a viewer that can't run scripts) is skipped by both
+  `core.py` and `install.ps1`.
+- SKILL.md: full AutoCAD 2022–2023 reported working for plain LISP.
+
 ## 1.3.7 — 2026-12-14
 
 - dynblock.dll: new layout / viewport / xref helpers (`Lay.cs`: `laymove`, `layhandles`, `psimport`, `entimport`,
