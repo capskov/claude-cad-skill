@@ -25,9 +25,48 @@ Handles are strings; rows/columns count from 0.
 (tblsetval "B096D" 2 0 "AL.2") ; set VALUE and text (use for data cells; tblset changes only the display)
 (tblinsrow "B096D" 2 1)        ; insert a row at 2, formatting and height inherited from row 1
 (tbldelrows "B096D" 4 2)       ; delete 2 rows starting at 4
+(tblinscol "B096D" 4 0.5 2)    ; insert 2 columns at 4, each 0.5 wide, format from the column to the left
 (tbldelcols "B096D" 4 3)       ; delete 3 columns starting at 4
 (tblregen "B096D")             ; rebuild the table graphics — always call after edits, before saving
+
+(tblcellinfo "B096D" 2 0)      ; "th=<text height> mt=<top margin> mb=<bottom margin> rh=<row height>"
+(tbltexth "B096D" r0 c0 r1 c1 0.09)        ; text height on a cell range
+(tblcellfmt "B096D" sr sc r0 c0 r1 c1 ["A"]) ; copy text height / style / color of cell (sr,sc) onto a range ("A" = alignment too)
+(tblcopyfmt "B096D" src dst "text"|"bg"|"all") ; copy one row's formatting onto another, column by column
+(tblbg "B096D" r c)            ; "none" or "aci:N rgb:R,G,B";  (tblbg h r0 c0 r1 c1 "none"|"R,G,B"|aci) sets it
+(tblborders "B096D" r c)       ; "T:color/lw/visible B:.. L:.. R:.."
+(tblsetborder "B096D" r c "B" 5 [lw])      ; one edge's ACI color (+ lineweight: -1 ByLayer, -2 ByBlock, -3 Default)
+(tblmerge "B096D" r0 c0 r1 c1) (tblunmerge "B096D" r0 c0 r1 c1)   ; tblunmerge errors on unmerged cells
+(tblsetvmargin "B096D" top bottom)         ; top/bottom margins on every data row; rows regrow to fit
+(tblcellblk "9AFF9" r c)       ; block shown in a cell (e.g. a ● in a sheet index), or nil
+(tblcopyblk "9AFF9" sr sc dr dc)  ; put the same block (scale / rotation) into another cell
+(tblclear "9AFF9" r c)         ; remove all contents from a cell
 ```
+
+### Gotchas (dynblock route)
+
+- **The third argument of `tblinsrow` is the row to inherit formatting from, not a count.** `(tblinsrow h 27 1)`
+  inherits from row 1 — usually a merged group-title row — and the new row comes out as merged leftovers
+  (`tblcellinfo` shows `th=-1`, text you put in doesn't show, row height is the title's). Inherit from the
+  neighbouring data row: `(tblinsrow h 27 26)`. Inserting several rows: go bottom-up so earlier indices don't move.
+- **Rows inserted with `tblinsrow` can lose their text height** (the text is there — `tblget` reads it — but tiny
+  or invisible on the plot). Reset it with `tblcellfmt` / `tblcopyfmt` from a correct row, then plot.
+- **Scan the template's text heights first** (`tblcellinfo` over every cell): office schedules often mix heights
+  (existing rows smaller than new rows, some columns always larger). Don't flatten the table to one height.
+- Empty template cells often carry a different height than filled ones: copy formatting from a filled row.
+  Alternating grey rows: insert alternately inheriting from a white and a grey row.
+- Border colors are per cell edge, not per row. After inserting/deleting rows the pattern (e.g. white under the
+  header, blue between data rows) gets mixed up. Dump the borders of another table of the same kind in the drawing,
+  then apply the same pattern with `tblsetborder`. **Check in CAD colors** — a black-and-white PDF hides this.
+- Making a new table from an existing one: COPY the table, `tbldelcols` / `tbldelrows` to shape, `tblcolw`, fill,
+  `tblmerge` the title row. Copied rows keep the template's height: after filling, `tblregen`, then
+  `(tblsetrowh h i 1.0)` on each row and `tblregen` again — AutoCAD grows each row back to fit its content.
+- Stacking tables: sum `tblrowh` over the rows to get a table's height and place the next one below it.
+- In-cell line breaks are `\P`; in a LISP file that's two backslashes — generate it with `chr(92)` from Python.
+- Symbols in a legend are often separate entities sitting over the table, not cell content: you can only append
+  rows at the end, and deleting rows means moving the symbols below up by the deleted height. When selecting
+  symbols by position, exclude long lines that span the column (column dividers) — filter on bbox height < row height
+  and compare bboxes of everything you moved.
 
 Then the knock-on checks (`graphic-standard.md`, "Schedules — after changing row count"): stretch the frame
 block, measure column widths on the plot, move loose symbols with their rows, check the table didn't grow

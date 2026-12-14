@@ -113,7 +113,10 @@ def sweep_side_files(cwd, plog0):
             t = os.path.join(dst, n)
             if os.path.exists(t):
                 t += "_%d" % int(time.time())
-            shutil.move(os.path.join(src, n), t)
+            try:
+                shutil.move(os.path.join(src, n), t)
+            except OSError:
+                print("ErrorReports item in use (an open AutoCAD holds it), left in place:", n)
         try:
             os.rmdir(src)
         except OSError:

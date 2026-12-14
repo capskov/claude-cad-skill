@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.7 — 2026-12-14
+
+- dynblock.dll: new layout / viewport / xref helpers (`Lay.cs`: `laymove`, `layhandles`, `psimport`, `entimport`,
+  `ps2ms`, `vpadd`, `vpedit`, `vpview`, `vpframe`, `xattach`, `dynname`, `blk*`), saved layer states (`Ls.cs`:
+  `lsflag`, `lslist`), more multileader functions (`mlmake`, `mlnote`, `mlnotel`, `mlsettext`, `mlhexd`, `mlwidth`,
+  `mltexth`, `mlarrow`, `mldogleg`, `mltextto`, `mlanno`, `annoset`) and table functions (`tblinscol`, `tblcellinfo`,
+  `tbltexth`, `tblcellfmt`, `tblcopyfmt`, `tblbg`, `tblborders`/`tblsetborder` with lineweight, `tblmerge`,
+  `tblunmerge`, `tblsetvmargin`, `tblcellblk`, `tblcopyblk`, `tblclear`). Function list in `dotnet/dynblock/README.md`.
+- `layhandles` returns nil for an empty layout instead of an ADS request error.
+- `lisp/keynote.lsp`: keynote bubbles in one fixed shape (`kn-point`, `kn-area`).
+- `core.py`: an `ErrorReports` item held open by a running AutoCAD is left in place instead of aborting the run.
+- SKILL.md / references: rules for entmake colors, not adding layers/styles, hatching via entmake, copying block
+  instances instead of re-inserting, `-INSERT` prompt order, annotative blocks, leaders (one bend, minimum length,
+  no MLEADER command in the console), keynote placement, dynamic-block definition edits, viewports, xref paths that
+  won't stick, layer states, table formatting and borders, plotting one sheet at a time, and safely reopening /
+  overwriting drawings the user works on.
+
 ## 1.3.6 — 2026-10-01
 
 - Removed the support/privacy link fields added in 1.3.5; the directory validator does not recognise them.
