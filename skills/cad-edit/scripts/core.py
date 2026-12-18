@@ -80,9 +80,26 @@ def build_scr(lines, save=False):
         body.append("QSAVE")
     return "\r\n".join(body) + "\r\n"
 
-def run_core(dwg, scr_text, readonly=False, timeout=600, tag="job"):
+def resolve_dynblock(exe, override=None):
+    if re.search(r"AutoCAD\s+LT\b", os.path.dirname(exe), re.IGNORECASE):
+        sys.exit("--dyn requires full AutoCAD; AutoCAD LT cannot NETLOAD dynblock.dll.")
+    if override:
+        dll = override
+    elif re.search(r"AutoCAD\s+2026\b", os.path.dirname(exe), re.IGNORECASE):
+        dll = os.path.join(os.path.dirname(DYNBLOCK_DLL), "acad2026", "dynblock.dll")
+        if not os.path.isfile(dll):
+            sys.exit("AutoCAD 2026 helper not built: run dotnet build -c Release -p:AcadYear=2026 "
+                     "in skills/cad-edit/dotnet/dynblock, or use --dyn-dll PATH.")
+    else:
+        dll = DYNBLOCK_DLL
+    if not os.path.isfile(dll):
+        sys.exit(f"dynblock helper not found: {dll}")
+    return dll
+
+
+def run_core(dwg, scr_text, readonly=False, timeout=600, tag="job", exe=None):
     timeout = TIMEOUT_OVERRIDE or timeout
-    exe = find_exe()
+    exe = exe or find_exe()
     print("engine:", exe)
     if "LT" in exe.upper() and "NETLOAD" in scr_text:
         print("WARN: --dyn needs full AutoCAD; AutoCAD LT cannot NETLOAD dynblock.dll")
@@ -192,6 +209,19 @@ def show(out, verbose=False):
     return bad
 
 # ---------- subcommands ----------
+def cmd_help_zh(a):
+    print("""AutoCAD 无图操作（Windows）
+  exe                    查看实际选中的 AutoCAD Core Console
+  info <dwg>             只读查看布局、单位、实体数量及外部参照
+  survey <dwg> --print   只读列出实体，可用 --type 或 --layer 筛选
+  run <dwg> --file 文件   执行每行一条的 UTF-8 命令；加 --save 才会 QSAVE
+  plot <dwg> --layout 名  输出指定布局的 PDF，不保存原图
+  ctb <dwg>              查看布局使用的打印样式
+  dxf <dwg> --out 文件   导出 DXF，不保存原图
+  run --dyn 仅限完整 AutoCAD；2026 需先用 -p:AcadYear=2026 编译辅助 DLL。
+  先在副本验证命令；保存后独立重开核对。详细用法见 README.zh-CN.md。""")
+
+
 def cmd_exe(a):
     print(find_exe())
 
@@ -214,17 +244,22 @@ def cmd_survey(a):
 def cmd_run(a):
     lines = list(a.cmd or [])
     if a.file:
-        lines += [l.rstrip("\r\n") for l in open(a.file, encoding="utf-8") if l.strip()]
+        with open(a.file, encoding="utf-8-sig") as f:
+            lines += [l.rstrip("\r\n") for l in f if l.strip()]
     if not lines:
         sys.exit("nothing to run: give --cmd '(…)' or --file")
+    if a.dyn_dll and not a.dyn:
+        sys.exit("--dyn-dll requires --dyn")
+    exe = find_exe() if a.dyn else None
     if a.dyn:
-        lines.insert(0, f'(command "_.NETLOAD" "{win(DYNBLOCK_DLL)}")')      # dynamic-block helper; full AutoCAD only
+        dll = resolve_dynblock(exe, a.dyn_dll)
+        lines.insert(0, f'(command "_.NETLOAD" "{win(dll)}")')
     if a.save and a.readonly:
         sys.exit("--save and --readonly contradict")
     if a.save and not a.no_backup:
         bak = a.dwg + f".{time.strftime('%y%m%d_%H%M%S')}.bak.dwg"
         shutil.copy2(a.dwg, bak); print(f"backup -> {bak}")
-    out, dt, scr = run_core(a.dwg, build_scr(lines, save=a.save), readonly=a.readonly, tag="run")
+    out, dt, scr = run_core(a.dwg, build_scr(lines, save=a.save), readonly=a.readonly, tag="run", exe=exe)
     bad = show(out, a.verbose)
     print(f"[{dt:.1f}s] script: {scr}" + ("  SAVED" if a.save and not bad else "  (not saved)" if not a.save else "  SAVE ATTEMPTED — check messages above"))
     sys.exit(1 if bad else 0)
@@ -322,10 +357,12 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="sub", required=True)
     sub.add_parser("exe").set_defaults(fn=cmd_exe)
+    sub.add_parser("help-zh", help="简体中文用法").set_defaults(fn=cmd_help_zh)
     def common(p):
         p.add_argument("--full", action="store_true", help="use full AutoCAD's accoreconsole (the default; kept for old scripts)")
         p.add_argument("--lt", action="store_true", help="prefer AutoCAD LT's accoreconsole (plain LISP only; no --dyn)")
-        p.add_argument("--dyn", action="store_true", help="NETLOAD dotnet/dynblock/bin/dynblock.dll first (full AutoCAD only): (dynget h) (dynallowed h prop) (dynset h prop val)")
+        p.add_argument("--dyn", action="store_true", help="with run: NETLOAD the matching dynblock.dll (full AutoCAD only)")
+
         p.add_argument("dwg"); p.add_argument("-v", "--verbose", action="store_true", help="show AutoCAD's full console")
         p.add_argument("--timeout", type=int, help="seconds before accoreconsole is killed (default 600, plot/dxf longer)")
     p = sub.add_parser("info"); common(p); p.set_defaults(fn=cmd_info)
@@ -333,8 +370,9 @@ def main():
     p.add_argument("--type", default="ALL"); p.add_argument("--layer"); p.add_argument("--out"); p.add_argument("--print", action="store_true")
     p.set_defaults(fn=cmd_survey)
     p = sub.add_parser("run"); common(p)
+    p.add_argument("--dyn-dll", metavar="PATH", help="override the helper DLL with a build matching the selected AutoCAD")
     p.add_argument("--cmd", action="append", help="one LISP expression or command line; repeatable")
-    p.add_argument("--file", help="text file, one script line per row")
+    p.add_argument("--file", help="UTF-8 text file (BOM optional), one script line per row")
     p.add_argument("--save", action="store_true", help="QSAVE at the end (makes a timestamped backup copy first)")
     p.add_argument("--no-backup", action="store_true"); p.add_argument("--readonly", action="store_true")
     p.set_defaults(fn=cmd_run)

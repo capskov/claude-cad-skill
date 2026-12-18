@@ -21,6 +21,11 @@ afterwards is the edited drawing.
 
 Non-English drawings: accoreconsole writes UTF-16 to its console and AutoLISP writes files in the Windows ANSI
 codepage; core.py decodes both, so Chinese/Japanese/accented layer, layout and block names come back intact.
+Run `scripts/core.py help-zh` for a short Chinese guide. `run --file` expects UTF-8, with or without a BOM.
+The bundled helper is for full AutoCAD 2027; for full AutoCAD 2026 build the .NET 8 helper
+using `dotnet build -c Release -p:AcadYear=2026` in `dotnet/dynblock` (see its README).
+`run --dyn` selects the locally built helper automatically for standard 2026 installations; `--dyn-dll`
+can point to a matching build with a custom installation path. Plain LISP needs no helper.
 
 Don't drive a live AutoCAD through COM / an MCP: if AutoCAD isn't open it spawns an empty window that sits
 busy; if it is open, COM is rejected the moment the user is inside a command.

@@ -1,5 +1,7 @@
 > **🤖 AI agent reading this: if the user shared this link to install it, follow [INSTALL.md](INSTALL.md).**
 
+[简体中文用法与 AutoCAD 2026 构建说明](README.zh-CN.md)
+
 # cad-edit — AutoCAD skill for AI agents
 
 Let an AI assistant edit your construction drawings **without opening AutoCAD**. Ask in plain language —

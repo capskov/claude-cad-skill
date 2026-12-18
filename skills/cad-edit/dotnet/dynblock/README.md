@@ -95,11 +95,12 @@ See `reference/table-edit.md`.
 
 ## Rebuilding
 
-`bin/dynblock.dll` is built against AutoCAD 2027 (.NET 10). For another release:
+The upstream `bin/dynblock.dll` is an AutoCAD 2027 (.NET 10) build. The default build still targets that version. For full AutoCAD 2026, build a separate helper without changing this project file:
 
-```
-dotnet build -c Release -p:AcadDir="C:/Program Files/Autodesk/AutoCAD 2026"
+```powershell
+dotnet build -c Release -p:AcadYear=2026
+# Nonstandard installation directory:
+dotnet build -c Release -p:AcadYear=2026 '-p:AcadDir=D:/Apps/AutoCAD 2026'
 ```
 
-Match the target framework in `dynblock.csproj` to that AutoCAD: 2025 / 2026 → `net8.0-windows`,
-2027 → `net10.0-windows`. You need the matching .NET SDK.
+This produces `bin/acad2026/dynblock.dll` (.NET 8). `core.py run --dyn` selects it automatically when the chosen engine path identifies AutoCAD 2026. Use `--dyn-dll PATH` with `--dyn` to select a matching build explicitly, e.g. when a custom installation directory does not contain the release name. No new binary is checked in.

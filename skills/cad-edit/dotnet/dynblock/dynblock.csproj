@@ -1,15 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Dynamic-block helper for FULL AutoCAD's accoreconsole (LT cannot NETLOAD).  Build: dotnet build -c Release -p:AcadDir="C:/Program Files/Autodesk/AutoCAD 2027" -->
+  <!-- Full AutoCAD only (LT cannot NETLOAD). The default preserves the upstream 2027 build. -->
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <AcadYear Condition="'$(AcadYear)' == ''">2027</AcadYear>
+    <TargetFramework Condition="'$(AcadYear)' == '2026'">net8.0-windows</TargetFramework>
+    <TargetFramework Condition="'$(TargetFramework)' == ''">net10.0-windows</TargetFramework>
     <OutputType>Library</OutputType>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>dynblock</AssemblyName>
-    <AcadDir Condition="'$(AcadDir)' == ''">C:/Program Files/Autodesk/AutoCAD 2027</AcadDir>
+    <AcadDir Condition="'$(AcadDir)' == ''">C:/Program Files/Autodesk/AutoCAD $(AcadYear)</AcadDir>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
-    <OutDir>bin</OutDir>
+    <OutDir Condition="'$(AcadYear)' == '2026'">bin/acad2026</OutDir>
+    <OutDir Condition="'$(OutDir)' == ''">bin</OutDir>
   </PropertyGroup>
+  <Target Name="ValidateAutoCAD" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(AcadYear)' != '2026' and '$(AcadYear)' != '2027'" Text="AcadYear must be 2026 or 2027." />
+    <Error Condition="!Exists('$(AcadDir)/acdbmgd.dll') or !Exists('$(AcadDir)/accoremgd.dll')"
+           Text="AutoCAD managed assemblies not found in $(AcadDir). Set -p:AcadDir to the matching full AutoCAD folder." />
+  </Target>
   <ItemGroup>
     <Reference Include="acdbmgd"><HintPath>$(AcadDir)/acdbmgd.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="accoremgd"><HintPath>$(AcadDir)/accoremgd.dll</HintPath><Private>false</Private></Reference>

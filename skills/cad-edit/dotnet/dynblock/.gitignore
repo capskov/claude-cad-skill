@@ -1,3 +1,4 @@
 obj/
 bin/*.pdb
 bin/*.deps.json
+bin/acad2026/
