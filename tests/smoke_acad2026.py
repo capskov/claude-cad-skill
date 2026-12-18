@@ -18,7 +18,7 @@ def cli(*args):
     result = subprocess.run(
         [sys.executable, str(CORE), *map(str, args)],
         capture_output=True, encoding="utf-8", errors="replace",
-        env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=90,
+        env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}, timeout=90,
     )
     if result.returncode:
         raise RuntimeError(f"CLI exited {result.returncode}:\n{result.stdout}\n{result.stderr}")
@@ -50,11 +50,18 @@ def main():
         report = cli("survey", dwg, "--type", "TEXT", "--layer", LAYER,
                      "--out", survey, "--print", "--timeout", "45")
         assert re.search(expected, report), report
+        portable = folder / "中文导出清单.txt"
+        cli("survey", dwg, "--type", "TEXT", "--layer", LAYER,
+            "--out", portable, "--utf8-out", "--timeout", "45")
+        raw = portable.read_bytes()
+        assert raw.startswith(bytes([239, 187, 191])), "UTF-8 BOM missing"
+        assert re.search(expected, portable.read_text(encoding="utf-8-sig"))
+
         assert re.search(r"(?m)^TEXT\|1$", cli("info", dwg, "--timeout", "45")), "Unexpected TEXT count"
         out = cli("run", dwg, "--readonly", "--dyn", "--timeout", "45",
                   "--cmd", '(progn (princ (layhandles "Model")) (princ "\\nNET2026_OK"))')
         assert "bin/acad2026/dynblock.dll" in out and re.search(r"(?m)^\([0-9A-F ]+\)$", out), out
-    print("PASS: Chinese CLI help, UTF-8 BOM input, save/reopen, info and survey, AutoCAD 2026 helper.")
+    print("PASS: Chinese CLI help, UTF-8 BOM input, save/reopen, info, native survey + portable UTF-8 export, AutoCAD 2026 helper.")
 
 
 if __name__ == "__main__":

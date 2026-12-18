@@ -38,3 +38,11 @@ Pop-Location
 - .NET SDK 10 编译 .NET 8 目标时实际出现 3 项 MSBuild 程序集版本消解警告（`MSB3277`），没有构建错误，本机辅助 API 烟测通过；未宣称其它辅助 API 已全部验证。
 - 未对 AutoCAD 2027 重新做实机验收，也未更改视口行为。不要把 `vpadd` 在当前非纸空间的失败当成中文编码故障；正式改图前应按具体布局及视口场景单独验证。
 - 提交只包含源码、文档与生成式测试；不打包工程 DWG、字体、Autodesk 程序集或新的插件二进制。
+
+### 中文工作流：直接交付 UTF-8 实体清单
+
+例如 \`python skills/cad-edit/scripts/core.py survey 副本.dwg --type MTEXT --out 实体清单.txt --utf8-out\`。
+显式启用 \`--utf8-out\` 会返回带 BOM 的 UTF-8 管线分隔清单，方便记事本、Python 和 Excel（导入时选择竖线分隔）。
+不加该开关时保留上游原生 ANSI 输出；\`--print\` 始终显示解码后的文字。清单不是对代理对象的完整反序列化。
+
+脚本按 Windows 实际 ANSI 代码页解码原生清单，即使启动 Python 时设置了 PYTHONUTF8=1；不要用控制台编码猜测 DWG 导出文件的编码。

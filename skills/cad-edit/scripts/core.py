@@ -145,7 +145,12 @@ def read_lisp_file(path):
     Reading them as UTF-8 mangles every non-ASCII name."""
     b = open(path, "rb").read()
     txt = None
-    for enc in ("utf-8", locale.getpreferredencoding(False), "latin-1"):
+    # AutoLISP open writes to Windows ACP; Python UTF-8 mode does not change ACP.
+    # A BOM, if present, overrides the default. codec "mbcs" is Windows ACP.
+    encodings = (["utf-8-sig"] if b.startswith(bytes([239, 187, 191])) else [])
+    encodings += ["mbcs" if os.name == "nt" else getattr(locale, "getencoding", locale.getpreferredencoding)(),
+                  "utf-8", "latin-1"]
+    for enc in encodings:
         try:
             txt = b.decode(enc)
             break
@@ -213,7 +218,7 @@ def cmd_help_zh(a):
     print("""AutoCAD 无图操作（Windows）
   exe                    查看实际选中的 AutoCAD Core Console
   info <dwg>             只读查看布局、单位、实体数量及外部参照
-  survey <dwg> --print   只读列出实体，可用 --type 或 --layer 筛选
+  survey <dwg> --print   只读列出实体，可用 --type 或 --layer 筛选；--out 文件 --utf8-out 导出通用 UTF-8
   run <dwg> --file 文件   执行每行一条的 UTF-8 命令；加 --save 才会 QSAVE
   plot <dwg> --layout 名  输出指定布局的 PDF，不保存原图
   ctb <dwg>              查看布局使用的打印样式
@@ -231,15 +236,39 @@ def cmd_info(a):
 
 def cmd_survey(a):
     outp = win(a.out or os.path.join(WORK, "survey.txt"))
-    lines = [f'(hl-survey "{outp}" "{a.type.upper()}" "{a.layer or "*"}")']
-    out, dt, _ = run_core(a.dwg, build_scr(lines), readonly=True, tag="survey")
-    bad = show(out, a.verbose)
-    if os.path.exists(outp):
-        n = sum(1 for _ in read_lisp_file(outp).splitlines())
-        print(f"-> {outp} ({n} rows)  columns: handle|type|layer|space|xmin,ymin,xmax,ymax|name|attrs|text")
-        if a.print:
-            print(read_lisp_file(outp))
-    print(f"[{dt:.1f}s]"); sys.exit(1 if bad else 0)
+    if a.utf8_out and not a.out:
+        sys.exit("--utf8-out requires --out")
+    # Keep native ANSI output as the default for callers that already consume it.
+    # Use a separate fresh work file only for the opt-in portable output.
+    tempdir = tempfile.TemporaryDirectory(prefix="survey-utf8-", dir=WORK) if a.utf8_out else None
+    try:
+        raw = win(os.path.join(tempdir.name, "raw.txt")) if tempdir else outp
+        lines = [f'(hl-survey "{raw}" "{a.type.upper()}" "{a.layer or "*"}")']
+        out, dt, _ = run_core(a.dwg, build_scr(lines), readonly=True, tag="survey")
+        bad = show(out, a.verbose) or (a.utf8_out and not os.path.isfile(raw))
+        if os.path.exists(raw):
+            value = read_lisp_file(raw)
+            if a.utf8_out and not bad:
+                target_dir = os.path.dirname(os.path.abspath(outp))
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="\n",
+                                                 prefix=".cad-export-", dir=target_dir, delete=False) as tmp:
+                    tmp.write(value)
+                try:
+                    os.replace(tmp.name, outp)
+                finally:
+                    if os.path.exists(tmp.name):
+                        os.unlink(tmp.name)
+            if not bad:
+                n = len(value.splitlines())
+                print(f"-> {outp} ({n} rows)  columns: handle|type|layer|space|xmin,ymin,xmax,ymax|name|attrs|text")
+                if a.print:
+                    print(value)
+        print(f"[{dt:.1f}s]")
+        sys.exit(1 if bad else 0)
+    finally:
+        if tempdir:
+            tempdir.cleanup()
+
 
 def cmd_run(a):
     lines = list(a.cmd or [])
@@ -368,6 +397,7 @@ def main():
     p = sub.add_parser("info"); common(p); p.set_defaults(fn=cmd_info)
     p = sub.add_parser("survey"); common(p)
     p.add_argument("--type", default="ALL"); p.add_argument("--layer"); p.add_argument("--out"); p.add_argument("--print", action="store_true")
+    p.add_argument("--utf8-out", action="store_true", help="write the --out survey file as UTF-8 with BOM (default: native code page)")
     p.set_defaults(fn=cmd_survey)
     p = sub.add_parser("run"); common(p)
     p.add_argument("--dyn-dll", metavar="PATH", help="override the helper DLL with a build matching the selected AutoCAD")
